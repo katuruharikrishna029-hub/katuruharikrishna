@@ -317,7 +317,7 @@ const DISCOVER_GENRES = [
   { name: 'Lo-Fi Chill', color: 'linear-gradient(135deg, #F43F5E, #FB923C)', icon: 'bi-cup-hot', tracks: 245 },
   { name: 'Electronic', color: 'linear-gradient(135deg, #06B6D4, #3B82F6)', icon: 'bi-lightning', tracks: 310 },
   { name: 'Ambient Cosmos', color: 'linear-gradient(135deg, #10B981, #06B6D4)', icon: 'bi-moon-stars', tracks: 88 },
-  { name: 'Cyberpunk', color: 'linear-gradient(135deg, #EC4899, #8B5CF6)', icon: 'bi-cpu', tracks: 164 },
+  { name: 'Cyberpunk', color: 'linear-gradient(135deg, #48ec92ff, #8B5CF6)', icon: 'bi-cpu', tracks: 164 },
   { name: 'Chillhop', color: 'linear-gradient(135deg, #F59E0B, #EF4444)', icon: 'bi-headphones', tracks: 190 },
   { name: 'Future Bass', color: 'linear-gradient(135deg, #6366F1, #EC4899)', icon: 'bi-soundwave', tracks: 142 },
   { name: 'Acoustic Calm', color: 'linear-gradient(135deg, #14B8A6, #84CC16)', icon: 'bi-music-note-beamed', tracks: 95 }
@@ -381,7 +381,7 @@ class PreZifyState {
     try {
       const saved = localStorage.getItem('prezify_playlists');
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch { }
     return [
       {
         id: 'user-pl-1',
@@ -417,14 +417,14 @@ class PreZifyState {
     if (this.historySongIds.length > 30) this.historySongIds.pop();
     try {
       localStorage.setItem('prezify_history', JSON.stringify(this.historySongIds));
-    } catch {}
+    } catch { }
   }
 
   loadSettings() {
     try {
       const saved = localStorage.getItem('prezify_settings');
       if (saved) return JSON.parse(saved);
-    } catch {}
+    } catch { }
     return {
       quality: 'lossless',
       eqPreset: 'flat',
@@ -436,7 +436,7 @@ class PreZifyState {
   saveSettings() {
     try {
       localStorage.setItem('prezify_settings', JSON.stringify(this.settings));
-    } catch {}
+    } catch { }
   }
 }
 
@@ -564,7 +564,7 @@ class PreZifyAudioEngine {
     if (!track) return;
     this.stopSynthFallback();
     this.lastPreviewErrorTrackId = null;
-    
+
     // For online cloud streams / preview audio, enable CORS
     if (track.isCloud || (track.audioSrc && track.audioSrc.startsWith('http'))) {
       this.audio.crossOrigin = 'anonymous';
@@ -670,7 +670,7 @@ class PreZifyAudioEngine {
         const pct = (bufferedEnd / this.audio.duration) * 100;
         seekerBuffer.style.width = `${pct}%`;
       }
-    } catch {}
+    } catch { }
   }
 
   startSynthFallback() {
@@ -693,7 +693,7 @@ class PreZifyAudioEngine {
       }
       this.synthOsc.start();
       this.isSynthRunning = true;
-    } catch {}
+    } catch { }
   }
 
   stopSynthFallback() {
@@ -701,7 +701,7 @@ class PreZifyAudioEngine {
       try {
         this.synthOsc.stop();
         this.synthOsc.disconnect();
-      } catch {}
+      } catch { }
       this.isSynthRunning = false;
     }
   }
@@ -1448,14 +1448,31 @@ class PreZifyApp {
   onAudioTrackEnd() {
     if (this.state.repeatMode === 'one') {
       this.audioEngine.seek(0);
-      this.audioEngine.play();
-    } else if (this.state.repeatMode === 'all') {
-      this.playNextTrack();
+      this.audioEngine.play().catch(e => console.warn('[PreZify] Replay error:', e));
+      return;
+    }
+
+    // Auto-advance to next song in the queue
+    if (this.state.queue.length > 0) {
+      let nextIndex = this.state.currentTrackIndex + 1;
+      if (nextIndex >= this.state.queue.length) {
+        if (this.state.repeatMode === 'all') {
+          nextIndex = 0;
+          const nextTrack = this.state.queue[nextIndex];
+          this.playTrackById(nextTrack.id);
+        } else {
+          // Reached end of queue without repeat-all
+          this.state.isPlaying = false;
+          this.onAudioStateChange('pause');
+          this.showToast('Queue completed', 'purple');
+        }
+      } else {
+        const nextTrack = this.state.queue[nextIndex];
+        this.playTrackById(nextTrack.id);
+      }
     } else {
-      // Repeat is 'off' by default: stop cleanly at song end, do NOT auto-advance
       this.state.isPlaying = false;
       this.onAudioStateChange('pause');
-      this.updateActiveTrackInUI();
     }
   }
 
@@ -2265,7 +2282,7 @@ class PreZifyApp {
     // Clear history
     document.getElementById('clear-history-btn').addEventListener('click', () => {
       this.state.historySongIds = [];
-      try { localStorage.removeItem('prezify_history'); } catch {}
+      try { localStorage.removeItem('prezify_history'); } catch { }
       this.renderHistoryView();
       this.showToast('Listening history cleared', 'purple');
     });
@@ -2443,7 +2460,7 @@ class PreZifyApp {
     this.updateVolumeUI(pct);
     try {
       localStorage.setItem('prezify_volume', String(pct));
-    } catch {}
+    } catch { }
   }
 
   updateVolumeUI(vol) {
@@ -2907,8 +2924,8 @@ class PreZifyApp {
 
   handleCredentialsAuth() {
     const email = this.authInputEmail ? this.authInputEmail.value.trim() : '';
-    const name = this.isSignUpMode && this.authInputName && this.authInputName.value.trim() 
-      ? this.authInputName.value.trim() 
+    const name = this.isSignUpMode && this.authInputName && this.authInputName.value.trim()
+      ? this.authInputName.value.trim()
       : email.split('@')[0] || 'Harikrishna';
 
     this.currentUser = {

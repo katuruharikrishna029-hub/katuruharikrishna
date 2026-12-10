@@ -62,6 +62,51 @@ function setCorsHeaders(res) {
   res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
 }
 
+// ==== Express Server Setup ====
+const express = require('express');
+const app = express();
+app.use(express.json());
+app.use(setCorsHeaders);
+
+// Serve static frontend files
+app.use(express.static(path.join(__dirname, '..', 'frontend')));
+
+// GET /api/songs – return local songs list
+app.get('/api/songs', (req, res) => {
+  const songs = readJson('songs.json');
+  res.json({ data: songs });
+});
+
+// GET /api/global/search – proxy to iTunes API
+app.get('/api/global/search', async (req, res) => {
+  const query = req.query.q || '';
+  if (!query) return res.status(400).json({ error: 'Missing query' });
+  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=25&country=IN`;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('iTunes API error');
+    const data = await response.json();
+    const results = data.results.map(item => ({
+      title: item.trackName || item.collectionName || 'Untitled',
+      artist: item.artistName || 'Unknown',
+      album: item.collectionName || '',
+      genre: item.primaryGenreName || '',
+      artwork: item.artworkUrl100 || '',
+      previewUrl: item.previewUrl || '',
+      duration: item.trackTimeMillis ? Math.round(item.trackTimeMillis / 1000) : null
+    }));
+    res.json({ results });
+  } catch (e) {
+    console.error('iTunes fetch error:', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// Start server
+app.listen(PORT, () => {
+  console.log(`PreZify backend listening on http://localhost:${PORT}`);
+});
+
 // Helper: Parse JSON Request Body
 function parseRequestBody(req) {
   return new Promise((resolve, reject) => {
@@ -688,7 +733,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     try {
-      const searchOutput = await musicProviders.globalSearch(term, 15);
+      const lang = String(query.lang || 'all').trim();
+      const searchOutput = await musicProviders.globalSearch(term, 15, lang);
 
       res.writeHead(200, {
         'Content-Type': 'application/json',

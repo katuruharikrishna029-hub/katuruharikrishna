@@ -11,3 +11,14 @@ push_to_github.bat
 
 app_payload.zip
 .env
+
+# Dependencies
+node_modules/
+
+# Local backup files
+frontend/script.js.backup
+
+# Android generated files
+android/.gradle/
+android/local.properties
+android/**/build/
